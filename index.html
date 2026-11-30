@@ -118,7 +118,8 @@ form.stack{display:flex;flex-direction:column;gap:14px}
 input[type=text],input[type=number],input[type=datetime-local],select,textarea{width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg)}
 textarea{min-height:90px;resize:vertical}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-@media (max-width:560px){.row2{grid-template-columns:1fr}}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+@media (max-width:560px){.row2,.row3{grid-template-columns:1fr}}
 .form-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:start}
 @media (max-width:820px){.form-layout{grid-template-columns:1fr}}
 
@@ -206,6 +207,15 @@ tr:last-child td{border-bottom:none}
             <label for="fArtist">นักวาดที่ต้องการจอง</label>
             <select id="fArtist" required></select>
           </div>
+          <div class="field">
+            <label for="fBackup1">นักวาดสำรองที่สนใจ (ไม่บังคับ เลือกได้สูงสุด 3 คน)</label>
+            <div class="row3">
+              <select id="fBackup1" data-backup></select>
+              <select id="fBackup2" data-backup aria-label="นักวาดสำรองคนที่ 2"></select>
+              <select id="fBackup3" data-backup aria-label="นักวาดสำรองคนที่ 3"></select>
+            </div>
+            <span class="hint">เลือกคนที่คิวเต็มแล้วได้ ทีมงานใช้ข้อมูลนี้ประกอบการติดต่อ ระบบไม่ได้จองให้อัตโนมัติ</span>
+          </div>
           <div class="row2">
             <div class="field">
               <label for="fPen">นามปากกา</label>
@@ -256,7 +266,7 @@ tr:last-child td{border-bottom:none}
     <h3 style="margin-bottom:10px">รายชื่อการจอง</h3>
     <div class="table-wrap" style="margin-bottom:28px">
       <table>
-        <thead><tr><th>#</th><th>นักวาด</th><th>คิวที่</th><th>นามปากกา</th><th>ชื่อเรื่อง</th><th>ติดต่อ</th><th>หมายเหตุ</th><th>เวลาจอง</th><th></th></tr></thead>
+        <thead><tr><th>#</th><th>นักวาด</th><th>คิวที่</th><th>นามปากกา</th><th>ชื่อเรื่อง</th><th>ติดต่อ</th><th>หมายเหตุ</th><th>นักวาดสำรอง</th><th>เวลาจอง</th><th></th></tr></thead>
         <tbody id="bookingRows"></tbody>
       </table>
     </div>
@@ -473,6 +483,11 @@ const SUPABASE_ANON_KEY = "sb_publishable_Xy8mTWG0Bde9JNbKrTnpdQ_Yg6o3zFB";
     }).join("");
     if (keep && artists.some(a => a.id === keep && remainingFor(a) > 0)) sel.value = keep;
     pickArtist = "";
+    document.querySelectorAll("[data-backup]").forEach(b => {
+      const k = b.value;
+      b.innerHTML = `<option value="">— ไม่เลือก —</option>` + artists.map(a => `<option value="${esc(a.id)}">${esc(a.name)}${remainingFor(a) === 0 ? " (เต็ม)" : ""}</option>`).join("");
+      if (artists.some(a => a.id === k)) b.value = k;
+    });
   }
   function renderBookState(){
     const st = $("bookState"), p = phase().key, btn = $("bookBtn");
@@ -500,7 +515,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_Xy8mTWG0Bde9JNbKrTnpdQ_Yg6o3zFB";
     const order = new Map(artists.map((a,i) => [a.id, i]));
     return slots.slice().sort((x,y) => (Date.parse(x.createdAt)||0) - (Date.parse(y.createdAt)||0)).map((s,i) => {
       const a = artistById(s.artistId), c = contacts[s.id] || {};
-      return {n:i+1, id:s.id, artist:a ? a.name : "(ลบแล้ว)", artistOrder: order.get(s.artistId) ?? 999, slotNo:s.slotNo, pen:s.penName||"", novel:s.novel||"", contact:c.contact||"", note:c.note||"", time:s.createdAt||""};
+      return {n:i+1, id:s.id, artist:a ? a.name : "(ลบแล้ว)", artistOrder: order.get(s.artistId) ?? 999, slotNo:s.slotNo, pen:s.penName||"", novel:s.novel||"", contact:c.contact||"", note:c.note||"", backups:(c.backups||[]).join(", "), time:s.createdAt||""};
     });
   }
   function renderAdmin(){
@@ -514,9 +529,9 @@ const SUPABASE_ANON_KEY = "sb_publishable_Xy8mTWG0Bde9JNbKrTnpdQ_Yg6o3zFB";
     ].map(([v,l]) => `<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
     $("bookingRows").innerHTML = rows.length ? rows.map(r => `<tr>
       <td class="num">${r.n}</td><td>${esc(r.artist)}</td><td class="num">${r.slotNo}</td><td>${esc(r.pen)}</td><td>${esc(r.novel)}</td>
-      <td>${esc(r.contact)}</td><td>${esc(r.note)}</td><td class="num">${esc(fmt(r.time))}</td>
+      <td>${esc(r.contact)}</td><td>${esc(r.note)}</td><td>${esc(r.backups)}</td><td class="num">${esc(fmt(r.time))}</td>
       <td><button class="btn sm danger" data-del="${esc(r.id)}" type="button">ลบ</button></td></tr>`).join("")
-      : `<tr><td colspan="9" class="muted">ยังไม่มีการจอง</td></tr>`;
+      : `<tr><td colspan="10" class="muted">ยังไม่มีการจอง</td></tr>`;
     $("cancelRows").innerHTML = cancels.length ? cancels.map(c => `<tr>
       <td class="num">${esc(fmt(c.cancelledAt))}</td><td>${esc(c.artistName)}</td><td class="num">${c.slotNo}</td><td>${esc(c.penName)}</td><td>${esc(c.novel)}</td>
       <td>${esc(c.contact)}</td><td>${c.by === "team" ? "ทีมงาน" : "นักเขียน"}</td></tr>`).join("")
@@ -590,17 +605,18 @@ const SUPABASE_ANON_KEY = "sb_publishable_Xy8mTWG0Bde9JNbKrTnpdQ_Yg6o3zFB";
     e.preventDefault();
     const msg = $("bookMsg");
     const aid = $("fArtist").value, pen = $("fPen").value.trim(), novel = $("fNovel").value.trim(), contact = $("fContact").value.trim(), note = $("fNote").value.trim();
+    const backups = [...new Set([...document.querySelectorAll("[data-backup]")].map(b => b.value).filter(v => v && v !== aid))];
     if (!aid || !pen || !novel || !contact){ msg.textContent = "กรอกนักวาด นามปากกา ชื่อเรื่อง และช่องทางติดต่อให้ครบ"; msg.style.color = "var(--bad)"; return; }
     if (phase().key !== "open"){ renderBookState(); return; }
     if (mine().length >= maxPer()){ renderBookState(); return; }
     const a = artistById(aid); if (!a) return;
     $("bookBtn").disabled = true; msg.style.color = ""; msg.textContent = "กำลังจองคิว…";
     try{
-      const n = await must(sb.rpc("book", {p_artist:a.id, p_pen:pen, p_novel:novel, p_contact:contact, p_note:note}));
+      const n = await must(sb.rpc("book", {p_artist:a.id, p_pen:pen, p_novel:novel, p_contact:contact, p_note:note, p_backups:backups}));
       if (!n){ msg.textContent = "คิวของ " + a.name + " เต็มพอดี ลองเลือกนักวาดคนอื่น"; msg.style.color = "var(--bad)"; }
       else{
         msg.textContent = "จองสำเร็จ: " + a.name + " คิวที่ " + n; msg.style.color = "var(--ok)";
-        $("fNovel").value = ""; $("fNote").value = "";
+        $("fNovel").value = ""; $("fNote").value = ""; document.querySelectorAll("[data-backup]").forEach(b => b.value = "");
         toast("จองสำเร็จ " + a.name + " คิวที่ " + n);
       }
     }catch(err){
@@ -688,8 +704,8 @@ const SUPABASE_ANON_KEY = "sb_publishable_Xy8mTWG0Bde9JNbKrTnpdQ_Yg6o3zFB";
   });
 
   // ---------- export ----------
-  const HEAD = ["ลำดับ","นักวาด","คิวที่","นามปากกา","ชื่อเรื่อง","ช่องทางติดต่อ","หมายเหตุ","เวลาจอง (เวลาไทย)"];
-  const rowVals = (r) => [r.n, r.artist, r.slotNo, r.pen, r.novel, r.contact, r.note, r.time ? new Date(r.time).toLocaleString("th-TH",{timeZone:TZ}) : ""];
+  const HEAD = ["ลำดับ","นักวาด","คิวที่","นามปากกา","ชื่อเรื่อง","ช่องทางติดต่อ","หมายเหตุ","นักวาดสำรอง","เวลาจอง (เวลาไทย)"];
+  const rowVals = (r) => [r.n, r.artist, r.slotNo, r.pen, r.novel, r.contact, r.note, r.backups, r.time ? new Date(r.time).toLocaleString("th-TH",{timeZone:TZ}) : ""];
   function sortedForExport(){ return bookingRows().sort((a,b) => a.artistOrder - b.artistOrder || a.slotNo - b.slotNo); }
   $("exportCsv").addEventListener("click", async () => {
     const q = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
@@ -718,7 +734,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_Xy8mTWG0Bde9JNbKrTnpdQ_Yg6o3zFB";
       config = c ? {title:c.title, openAt:c.open_at, closeAt:c.close_at, cancelUntil:c.cancel_until, maxPerWriter:c.max_per_writer, announcement:c.announcement} : {};
       artists = ar.map(a => ({...a, order:a.sort_order})).sort((a,b) => (a.order||0) - (b.order||0));
       slots = bk.map(b => ({id:b.id, artistId:b.artist_id, slotNo:b.slot_no, userId:b.user_id, penName:b.pen_name, novel:b.novel, createdAt:b.created_at}));
-      contacts = myId ? Object.fromEntries((await must(sb.from("booking_contacts").select("*"))).map(x => [x.booking_id, {contact:x.contact, note:x.note}])) : {};
+      contacts = myId ? Object.fromEntries((await must(sb.from("booking_contacts").select("*"))).map(x => [x.booking_id, {contact:x.contact, note:x.note, backups:x.backups}])) : {};
       cancels = canEdit ? (await must(sb.from("cancellations").select("*").order("cancelled_at", {ascending:false})))
         .map(x => ({artistName:x.artist_name, slotNo:x.slot_no, penName:x.pen_name, novel:x.novel, contact:x.contact, by:x.by_who, cancelledAt:x.cancelled_at})) : [];
       $("globalNote").classList.add("hidden");
